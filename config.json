@@ -1,0 +1,5 @@
+{
+  "caminho_rede_cursos": "\\\\srvr\\de\\arquivos",
+  "formato_nome_pasta": "{matricula} - {nome}",
+  "tamanho_maximo_nome": 120
+}
