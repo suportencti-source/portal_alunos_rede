@@ -36,6 +36,19 @@ def montar_nome_pasta_aluno(nome: str, matricula: str, config: Configuracao) -> 
     return nome_pasta
 
 
+def previsualizar_nome(nome: str, matricula: str, config: Configuracao) -> str:
+    """
+    Devolve o nome que a pasta terá, ou texto vazio se os dados ainda estiverem incompletos.
+    Usa a mesma regra da criação, então a prévia nunca diverge do nome real.
+    """
+    if not nome.strip() or not matricula.strip():
+        return ""
+    try:
+        return montar_nome_pasta_aluno(nome, matricula, config)
+    except ErroAplicacao:
+        return ""
+
+
 def criar_pasta_aluno(
     nome: str, matricula: str, curso: str, config: Configuracao
 ) -> tuple[str, bool]:

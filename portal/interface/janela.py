@@ -1,5 +1,3 @@
-
-
 import os
 import tkinter as tk
 from tkinter import ttk, messagebox
@@ -9,6 +7,7 @@ from portal.config import Configuracao
 from portal.erros import ErroAplicacao
 from portal.interface import componentes as w
 from portal.interface import estilos as e
+from portal.texto import filtrar_por_matricula
 
 
 class PortalPastasAlunos:
@@ -19,16 +18,21 @@ class PortalPastasAlunos:
       3. Criar a pasta do aluno
     """
 
+    TAMANHO_INICIAL = "460x640"
+    TAMANHO_MINIMO = (400, 560)
+
     def __init__(self, janela: tk.Tk, config: Configuracao):
         self.janela = janela
         self.config = config
         self.curso_selecionado: str | None = None
         self.cursos: list[str] = []
         self.alunos: list[str] = []
+        self.alunos_visiveis: list[str] = []
 
         self.janela.title("Minha pasta na rede")
-        self.janela.geometry("400x600")
-        self.janela.resizable(False, False)
+        self.janela.geometry(self.TAMANHO_INICIAL)
+        self.janela.minsize(*self.TAMANHO_MINIMO)
+        self.janela.resizable(True, True)
         self.janela.configure(bg=e.COR_FUNDO)
 
         self.janela.option_add("*TCombobox*Listbox.font", e.FONTE_CAMPO)
@@ -73,7 +77,6 @@ class PortalPastasAlunos:
         tk.Frame(quadro, bg=e.COR_FUNDO, height=12).pack()
         w.botao(quadro, "Continuar", self._avancar_curso)
         self.msg_cursos = w.area_mensagem(quadro)
-        quadro.pack_propagate(True)
         return quadro
 
     def _carregar_cursos(self) -> None:
@@ -115,6 +118,10 @@ class PortalPastasAlunos:
         self.rotulo_curso = w.rotulo(quadro, "", e.FONTE_MENSAGEM, e.COR_SECUNDARIA)
         tk.Frame(quadro, bg=e.COR_FUNDO, height=8).pack()
 
+        _campo, self._obter_busca, self._limpar_busca = w.campo_pesquisa(
+            quadro, "Pesquise pela sua matrícula", self._mostrar_alunos,
+        )
+
         self.lista_alunos = w.caixa_lista(quadro, altura=7)
         self.lista_alunos.bind("<Double-Button-1>", lambda evento: self._abrir_aluno())
 
@@ -131,17 +138,21 @@ class PortalPastasAlunos:
         return quadro
 
     def _carregar_alunos(self, selecionar: str | None = None) -> None:
-        self.lista_alunos.delete(0, tk.END)
+        self._limpar_busca()
         w.mostrar_mensagem(self.msg_alunos, "", "")
         self.rotulo_curso.config(text=f"Curso: {self.curso_selecionado}")
         self.alunos = []
         try:
             self.alunos = rede.listar_pastas(self._caminho_curso())
         except ErroAplicacao as erro:
+            self.lista_alunos.delete(0, tk.END)
+            self.alunos_visiveis = []
             w.mostrar_mensagem(self.msg_alunos, str(erro), "erro")
             return
 
         if not self.alunos:
+            self.lista_alunos.delete(0, tk.END)
+            self.alunos_visiveis = []
             w.mostrar_mensagem(
                 self.msg_alunos,
                 "Ainda não há pastas de alunos neste curso.\n"
@@ -150,11 +161,29 @@ class PortalPastasAlunos:
             )
             return
 
-        for nome in self.alunos:
+        self._mostrar_alunos(selecionar)
+
+    def _mostrar_alunos(self, selecionar: str | None = None) -> None:
+        """Preenche a lista conforme a pesquisa por matrícula."""
+        termo = self._obter_busca()
+        self.alunos_visiveis = filtrar_por_matricula(self.alunos, termo)
+
+        self.lista_alunos.delete(0, tk.END)
+        for nome in self.alunos_visiveis:
             self.lista_alunos.insert(tk.END, nome)
 
-        if selecionar and selecionar in self.alunos:
-            indice = self.alunos.index(selecionar)
+        if not self.alunos_visiveis:
+            w.mostrar_mensagem(
+                self.msg_alunos,
+                "Nenhuma pasta encontrada com essa matrícula.\n"
+                "Confira o número ou apague a pesquisa.",
+                "aviso",
+            )
+            return
+
+        w.mostrar_mensagem(self.msg_alunos, "", "")
+        if selecionar and selecionar in self.alunos_visiveis:
+            indice = self.alunos_visiveis.index(selecionar)
             self.lista_alunos.selection_set(indice)
             self.lista_alunos.see(indice)
 
@@ -166,7 +195,7 @@ class PortalPastasAlunos:
         if not selecao:
             w.mostrar_mensagem(self.msg_alunos, "Selecione a sua pasta na lista.", "aviso")
             return
-        caminho = os.path.join(self._caminho_curso(), self.alunos[selecao[0]])
+        caminho = os.path.join(self._caminho_curso(), self.alunos_visiveis[selecao[0]])
         try:
             sistema.abrir_pasta(caminho)
             w.mostrar_mensagem(self.msg_alunos, "Sua pasta foi aberta.", "sucesso")
@@ -177,6 +206,7 @@ class PortalPastasAlunos:
         self.combo_curso["values"] = self.cursos
         self.combo_curso.set(self.curso_selecionado)
         w.mostrar_mensagem(self.msg_criar, "", "")
+        self._atualizar_previa()
         self._ir_para(self.tela_criar)
 
     # ----- tela 3: criar pasta ----------------------------------------------
@@ -188,22 +218,40 @@ class PortalPastasAlunos:
                  e.FONTE_MENSAGEM, e.COR_SECUNDARIA)
         tk.Frame(quadro, bg=e.COR_FUNDO, height=10).pack()
 
+        self.var_nome = tk.StringVar()
+        self.var_matricula = tk.StringVar()
+        self.var_nome.trace_add("write", self._atualizar_previa)
+        self.var_matricula.trace_add("write", self._atualizar_previa)
+
         w.rotulo(quadro, "Insira seu nome:")
-        self.campo_nome = w.campo_texto(quadro)
+        self.campo_nome = w.campo_texto(quadro, self.var_nome)
 
         w.rotulo(quadro, "Insira sua matrícula:")
-        self.campo_matricula = w.campo_texto(quadro)
+        self.campo_matricula = w.campo_texto(quadro, self.var_matricula)
 
         w.rotulo(quadro, "Selecione seu curso:")
         self.combo_curso = ttk.Combobox(quadro, state="readonly", style="Grande.TCombobox")
         self.combo_curso.pack(fill="x", ipady=6, pady=(4, 16))
+
+        w.rotulo(quadro, "Sua pasta será:")
+        self.rotulo_previa = w.area_mensagem(quadro, e.FONTE_PREVIA, e.COR_TEXTO)
+        self.rotulo_previa.pack_configure(pady=(4, 16))
 
         w.botao(quadro, "Criar pasta", self._criar)
         w.botao(quadro, "Voltar", lambda: self._ir_para(self.tela_alunos),
                 e.COR_NEUTRA, e.COR_NEUTRA_ATIVA)
 
         self.msg_criar = w.area_mensagem(quadro)
+        self._atualizar_previa()
         return quadro
+
+    def _atualizar_previa(self, *_) -> None:
+        nome_final = pastas.previsualizar_nome(
+            self.var_nome.get(), self.var_matricula.get(), self.config,
+        )
+        self.rotulo_previa.config(
+            text=nome_final or "Preencha o nome e a matrícula para ver o nome da pasta.",
+        )
 
     def _criar(self) -> None:
         curso = self.combo_curso.get()

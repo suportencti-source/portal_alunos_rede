@@ -24,3 +24,5 @@ FONTE_CAMPO = ("Segoe UI", 14)
 FONTE_LISTA = ("Segoe UI", 14)
 FONTE_BOTAO = ("Segoe UI", 13, "bold")
 FONTE_MENSAGEM = ("Segoe UI", 11)
+COR_DICA = "#64748B"
+FONTE_PREVIA = ("Segoe UI", 13, "bold")
