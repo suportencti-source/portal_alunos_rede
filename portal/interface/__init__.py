@@ -1,0 +1,1 @@
+"""Pacote do Portal de Pastas dos Alunos."""
