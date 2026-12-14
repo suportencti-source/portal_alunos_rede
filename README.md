@@ -149,4 +149,4 @@ python main.py
 
 Requisitos: Python 3.10 ou superior (a sintaxe `str | None` exige 3.10+). O Tkinter já vem incluído na instalação oficial do Python para Windows e macOS. No Linux, pode ser necessário instalar o pacote `python3-tk`.
 
-Para instruções de compilação e distribuição aos computadores, consulte o arquivo **TUTORIAL_COMPILACAO_E_DISTRIBUICAO.md**.
+Para compilação e distribuição aos computadores, utilize o arquivo **build.bat**.
